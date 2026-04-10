@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Timetable Service - TimetableDS</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary-purple: #3C3489;
+            --medium-purple: #534AB7;
+            --light-purple: #7F77DD;
+            --pale-purple: #AFA9EC;
+            --lightest-purple: #EEEDFE;
+            --primary-orange: #D85A30;
+            --light-orange: #F0997B;
+            --dark-orange: #993C1D;
+            --white: #FFFFFF;
+            --text-dark: #2C3E50;
+            --text-light: #6C757D;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #FF6B6B 0%, #4ECDC4 25%, #D85A30 50%, #993C1D 75%, #6B46C1 100%);
+            min-height: 100vh;
+            color: var(--text-dark);
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* Animated background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(60,52,137,0.03)" stroke-width="1"/></pattern></defs><rect width="100" height="100" fill="url(%23grid)"/></svg>');
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #FF6B6B 0%, #D85A30 50%, #993C1D 100%);
+            color: var(--white);
+            padding: 20px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 15px 40px rgba(255, 107, 107, 0.3);
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+        }
+
+        .header::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -10%;
+            width: 300px;
+            height: 300px;
+            background: radial-gradient(circle, var(--primary-orange) 0%, transparent 70%);
+            opacity: 0.1;
+            animation: float 8s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-20px) rotate(180deg); }
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .header-icon {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, #4ECDC4, #44A08D);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            animation: pulse 2s ease-in-out infinite;
+            box-shadow: 0 8px 20px rgba(78, 205, 196, 0.4);
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .header-title {
+            font-size: 24px;
+            font-weight: 700;
+        }
+
+        .header-badge {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            backdrop-filter: blur(10px);
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .nav-link {
+            color: var(--white);
+            text-decoration: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .nav-link:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateY(-2px);
+        }
+
+        .logout-btn {
+            background: linear-gradient(135deg, #4ECDC4, #44A08D);
+            color: var(--white);
+            border: none;
+            padding: 8px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            box-shadow: 0 6px 15px rgba(78, 205, 196, 0.3);
+        }
+
+        .logout-btn:hover {
+            background: #FF6B6B;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(255, 107, 107, 0.4);
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 30px;
+        }
+
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 40px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(78, 205, 196, 0.1));
+            border-radius: 15px;
+            padding: 25px;
+            text-align: center;
+            transition: all 0.3s ease;
+            border: 1px solid rgba(78, 205, 196, 0.3);
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 10px 30px rgba(78, 205, 196, 0.15);
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, var(--primary-purple) 0%, transparent 70%);
+            opacity: 0.05;
+            animation: rotate 20s linear infinite;
+        }
+
+        @keyframes rotate {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(60, 52, 137, 0.15);
+            border-color: var(--light-purple);
+        }
+
+        .stat-number {
+            font-size: 36px;
+            font-weight: 700;
+            color: var(--primary-purple);
+            margin-bottom: 8px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .stat-label {
+            color: var(--text-light);
+            font-size: 14px;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 40px;
+        }
+
+        .card {
+            background: var(--white);
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+            transition: all 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.12);
+        }
+
+        .card-header {
+            border-bottom: 2px solid var(--lightest-purple);
+            padding-bottom: 20px;
+            margin-bottom: 25px;
+        }
+
+        .card-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--primary-purple);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card-icon {
+            width: 30px;
+            height: 30px;
+            background: linear-gradient(135deg, var(--primary-purple), var(--light-purple));
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--white);
+            font-size: 14px;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-label {
+            color: var(--text-dark);
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .form-input {
+            padding: 12px 16px;
+            border: 2px solid var(--lightest-purple);
+            border-radius: 10px;
+            font-size: 15px;
+            transition: all 0.3s ease;
+            background: var(--white);
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--primary-purple);
+            box-shadow: 0 0 0 4px rgba(60, 52, 137, 0.1);
+            transform: translateY(-2px);
+        }
+
+        .generate-btn {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #FF6B6B, #D85A30);
+            color: var(--white);
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 12px 30px rgba(255, 107, 107, 0.3);
+        }
+
+        .generate-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .generate-btn:hover::before {
+            left: 100%;
+        }
+
+        .generate-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 30px rgba(216, 90, 48, 0.4);
+        }
+
+        .generate-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .message {
+            margin-top: 15px;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .message.success {
+            background: linear-gradient(135deg, var(--light-purple), var(--medium-purple));
+            color: var(--white);
+        }
+
+        .message.error {
+            background: linear-gradient(135deg, #E74C3C, #C0392B);
+            color: var(--white);
+        }
+
+        .timetable-grid {
+            overflow-x: auto;
+            margin-top: 20px;
+        }
+
+        .timetable-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 14px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
+        }
+
+        .timetable-table th {
+            background: linear-gradient(135deg, var(--primary-purple), var(--medium-purple));
+            color: var(--white);
+            padding: 15px 12px;
+            text-align: center;
+            font-weight: 600;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .timetable-table td {
+            padding: 12px;
+            text-align: center;
+            border-bottom: 1px solid var(--lightest-purple);
+            transition: all 0.3s ease;
+        }
+
+        .timetable-table tr:nth-child(even) td {
+            background: var(--lightest-purple);
+        }
+
+        .timetable-table tr:hover td {
+            background: var(--pale-purple);
+        }
+
+        .subject-pill {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            margin: 2px;
+            transition: all 0.3s ease;
+        }
+
+        .subject-pill.normal {
+            background: linear-gradient(135deg, var(--light-purple), var(--medium-purple));
+            color: var(--white);
+        }
+
+        .subject-pill.lab {
+            background: linear-gradient(135deg, var(--primary-orange), var(--light-orange));
+            color: var(--white);
+        }
+
+        .subject-pill:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .all-timetables {
+            background: var(--white);
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+        }
+
+        .timetables-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 14px;
+        }
+
+        .timetables-table th {
+            background: var(--primary-purple);
+            color: var(--white);
+            padding: 15px 12px;
+            text-align: left;
+            font-weight: 600;
+        }
+
+        .timetables-table td {
+            padding: 15px 12px;
+            border-bottom: 1px solid var(--lightest-purple);
+        }
+
+        .timetables-table tr:nth-child(even) {
+            background: var(--lightest-purple);
+        }
+
+        .timetables-table tr:hover {
+            background: var(--pale-purple);
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid var(--lightest-purple);
+            border-top: 4px solid var(--primary-purple);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px;
+            color: var(--text-light);
+        }
+
+        .empty-state-icon {
+            font-size: 48px;
+            color: var(--light-purple);
+            margin-bottom: 15px;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 1024px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+            }
+
+            .stats-row {
+                grid-template-columns: 1fr;
+            }
+
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .header {
+                padding: 15px 20px;
+                flex-direction: column;
+                gap: 15px;
+            }
+
+            .header-left {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-left">
+            <div class="header-icon">📅</div>
+            <div>
+                <div class="header-title">Timetable Service</div>
+                <div class="header-badge">Port 9991 · Admin view</div>
+            </div>
+        </div>
+        <div class="header-right">
+            <a href="analytics.html" class="nav-link">Analytics</a>
+            <button class="logout-btn" onclick="logout()">Logout</button>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- Stats Row -->
+        <div class="stats-row">
+            <div class="stat-card">
+                <div class="stat-number" id="totalClasses">0</div>
+                <div class="stat-label">Total Classes</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="totalTeachers">0</div>
+                <div class="stat-label">Teachers</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="totalRooms">0</div>
+                <div class="stat-label">Rooms</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="avgFreeSlots">0</div>
+                <div class="stat-label">Avg Free Slots</div>
+            </div>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="main-grid">
+            <!-- Generate Timetable Card -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <div class="card-icon">⚡</div>
+                        Generate Timetable
+                    </div>
+                </div>
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="subjectsCount">Subjects Count</label>
+                        <input type="number" id="subjectsCount" class="form-input" value="6" min="1" max="30">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="teachersCount">Teachers Count</label>
+                        <input type="number" id="teachersCount" class="form-input" value="4" min="1" max="20">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="roomsCount">Rooms Count</label>
+                        <input type="number" id="roomsCount" class="form-input" value="3" min="1" max="15">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="studentsCount">Students Count</label>
+                        <input type="number" id="studentsCount" class="form-input" value="120" min="1" max="500">
+                    </div>
+                </div>
+                
+                <button class="generate-btn" id="generateBtn" onclick="generateTimetable()">
+                    Generate Timetable
+                </button>
+                
+                <div class="message" id="generateMessage"></div>
+            </div>
+
+            <!-- Weekly Overview Card -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <div class="card-icon">📊</div>
+                        Weekly Overview
+                    </div>
+                </div>
+                
+                <div class="loading" id="overviewLoading">
+                    <div class="spinner"></div>
+                    <p>Loading timetable data...</p>
+                </div>
+                
+                <div class="timetable-grid" id="timetableContainer"></div>
+            </div>
+        </div>
+
+        <!-- All Timetables Section -->
+        <div class="all-timetables">
+            <div class="card-header">
+                <div class="card-title">
+                    <div class="card-icon">📋</div>
+                    All Generated Timetables
+                </div>
+            </div>
+            
+            <div class="loading" id="allTimetablesLoading">
+                <div class="spinner"></div>
+                <p>Loading all timetables...</p>
+            </div>
+            
+            <div id="allTimetablesContainer"></div>
+        </div>
+    </div>
+
+    <script>
+        let jwtToken = null;
+        let currentTimetables = [];
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            checkAuth();
+            loadTimetables();
+            updateStats();
+        });
+
+        function checkAuth() {
+            jwtToken = localStorage.getItem('jwt_token');
+            if (!jwtToken) {
+                window.location.href = 'auth.html';
+            }
+        }
+
+        async function apiCall(url, options = {}) {
+            const defaultOptions = {
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            };
+
+            const finalOptions = { ...defaultOptions, ...options };
+
+            try {
+                const response = await fetch(url, finalOptions);
+                
+                if (response.status === 401) {
+                    localStorage.removeItem('jwt_token');
+                    localStorage.removeItem('user_role');
+                    window.location.href = 'auth.html';
+                    return null;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`API Error: ${response.status}`);
+                }
+
+                return await response.json();
+            } catch (error) {
+                console.error('API call error:', error);
+                showMessage('generateMessage', 'Failed to connect to services. Please check if services are running.', 'error');
+                return null;
+            }
+        }
+
+        async function generateTimetable() {
+            const config = {
+                subjects_count: parseInt(document.getElementById('subjectsCount').value),
+                teachers_count: parseInt(document.getElementById('teachersCount').value),
+                rooms_count: parseInt(document.getElementById('roomsCount').value),
+                students_count: parseInt(document.getElementById('studentsCount').value)
+            };
+
+            const btn = document.getElementById('generateBtn');
+            btn.disabled = true;
+            btn.textContent = 'Generating...';
+
+            showMessage('generateMessage', '', '');
+
+            try {
+                const result = await apiCall('http://127.0.0.1:9991/generate', {
+                    method: 'POST',
+                    body: JSON.stringify(config)
+                });
+
+                if (result) {
+                    showMessage('generateMessage', `Successfully generated timetable with ${result.scheduled_count} classes!`, 'success');
+                    currentTimetables.push(result);
+                    displayTimetable(result.timetable);
+                    displayAllTimetables();
+                    updateStats();
+                }
+            } catch (error) {
+                console.error('Generate error:', error);
+                showMessage('generateMessage', 'Failed to generate timetable. Please try again.', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Generate Timetable';
+            }
+        }
+
+        async function loadTimetables() {
+            showLoading('overviewLoading', true);
+            showLoading('allTimetablesLoading', true);
+
+            try {
+                const timetables = await apiCall('http://127.0.0.1:9991/timetables');
+                
+                if (timetables && timetables.length > 0) {
+                    currentTimetables = timetables;
+                    displayTimetable(timetables[0].scheduled_classes);
+                    displayAllTimetables();
+                } else {
+                    displayEmptyState();
+                }
+            } catch (error) {
+                console.error('Load timetables error:', error);
+                displayEmptyState();
+            } finally {
+                showLoading('overviewLoading', false);
+                showLoading('allTimetablesLoading', false);
+            }
+        }
+
+        function displayTimetable(timetable) {
+            const container = document.getElementById('timetableContainer');
+            
+            if (!timetable || timetable.length === 0) {
+                container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📅</div><p>No timetable data available</p></div>';
+                return;
+            }
+
+            const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+            const timeSlots = ['08:00-09:00', '09:00-10:00', '10:00-11:00', '11:00-12:00'];
+            
+            let html = `
+                <table class="timetable-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            ${days.map(day => `<th>${day}</th>`).join('')}
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            timeSlots.forEach(slot => {
+                html += `<tr><td><strong>${slot}</strong></td>`;
+                
+                days.forEach(day => {
+                    const classes = timetable.filter(cls => 
+                        cls.day === day && cls.start_time === slot.split('-')[0]
+                    );
+                    
+                    if (classes.length > 0) {
+                        html += `<td>`;
+                        classes.forEach(cls => {
+                            const isLab = cls.subject.toLowerCase().includes('lab') || 
+                                         cls.subject.toLowerCase().includes('computer') ||
+                                         cls.subject.toLowerCase().includes('science');
+                            const pillClass = isLab ? 'lab' : 'normal';
+                            html += `<span class="subject-pill ${pillClass}">${cls.subject}</span>`;
+                        });
+                        html += `</td>`;
+                    } else {
+                        html += `<td>-</td>`;
+                    }
+                });
+                
+                html += `</tr>`;
+            });
+
+            html += `</tbody></table>`;
+            container.innerHTML = html;
+        }
+
+        function displayAllTimetables() {
+            const container = document.getElementById('allTimetablesContainer');
+            
+            if (!currentTimetables || currentTimetables.length === 0) {
+                container.innerHTML = '<div class="empty-state"><p>No timetables generated yet</p></div>';
+                return;
+            }
+
+            let html = `
+                <table class="timetables-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Subject</th>
+                            <th>Teacher</th>
+                            <th>Room</th>
+                            <th>Day</th>
+                            <th>Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            currentTimetables.forEach((tt, index) => {
+                if (tt.scheduled_classes) {
+                    tt.scheduled_classes.forEach(cls => {
+                        html += `
+                            <tr>
+                                <td>${tt.id || `TT-${index + 1}`}</td>
+                                <td><span class="subject-pill normal">${cls.subject}</span></td>
+                                <td>${cls.teacher_id || cls.teacher}</td>
+                                <td>${cls.room_id || cls.room}</td>
+                                <td>${cls.day}</td>
+                                <td>${cls.start_time} - ${cls.end_time}</td>
+                            </tr>
+                        `;
+                    });
+                }
+            });
+
+            html += `</tbody></table>`;
+            container.innerHTML = html;
+        }
+
+        function displayEmptyState() {
+            document.getElementById('timetableContainer').innerHTML = 
+                '<div class="empty-state"><div class="empty-state-icon">📅</div><p>No timetable data available</p></div>';
+            document.getElementById('allTimetablesContainer').innerHTML = 
+                '<div class="empty-state"><p>No timetables generated yet</p></div>';
+        }
+
+        function updateStats() {
+            if (!currentTimetables || currentTimetables.length === 0) {
+                document.getElementById('totalClasses').textContent = '0';
+                document.getElementById('totalTeachers').textContent = '0';
+                document.getElementById('totalRooms').textContent = '0';
+                document.getElementById('avgFreeSlots').textContent = '0';
+                return;
+            }
+
+            let totalClasses = 0;
+            const teachers = new Set();
+            const rooms = new Set();
+
+            currentTimetables.forEach(tt => {
+                if (tt.scheduled_classes) {
+                    totalClasses += tt.scheduled_classes.length;
+                    tt.scheduled_classes.forEach(cls => {
+                        teachers.add(cls.teacher_id || cls.teacher);
+                        rooms.add(cls.room_id || cls.room);
+                    });
+                }
+            });
+
+            const totalSlots = 5 * 4; // 5 days × 4 time slots
+            const avgFreeSlots = Math.max(0, totalSlots - (totalClasses / Math.max(1, teachers.size)));
+
+            document.getElementById('totalClasses').textContent = totalClasses;
+            document.getElementById('totalTeachers').textContent = teachers.size;
+            document.getElementById('totalRooms').textContent = rooms.size;
+            document.getElementById('avgFreeSlots').textContent = avgFreeSlots.toFixed(1);
+        }
+
+        function showMessage(elementId, message, type) {
+            const element = document.getElementById(elementId);
+            element.textContent = message;
+            element.className = `message ${type}`;
+            element.style.display = message ? 'block' : 'none';
+            
+            if (message && type === 'success') {
+                setTimeout(() => {
+                    element.style.display = 'none';
+                }, 3000);
+            }
+        }
+
+        function showLoading(elementId, show) {
+            const element = document.getElementById(elementId);
+            element.style.display = show ? 'block' : 'none';
+        }
+
+        function logout() {
+            localStorage.removeItem('jwt_token');
+            localStorage.removeItem('user_role');
+            localStorage.removeItem('user_info');
+            window.location.href = 'auth.html';
+        }
+    </script>
+</body>
+</html>

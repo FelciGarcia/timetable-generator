@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Timetable Generator</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .class-scheduled { background-color: #e3f2fd; border-left: 4px solid #2196f3; }
+        .class-lab { background-color: #e8f5e8; border-left: 4px solid #4caf50; }
+        .class-auditorium { background-color: #fff3e0; border-left: 4px solid #ff9800; }
+        .teacher-conflict-warning { 
+            background-color: #f8d7da !important; 
+            border: 2px solid #dc3545 !important;
+        }
+        .timetable-header { background-color: #f8f9fa; font-weight: bold; }
+        .timetable-cell { min-width: 200px; vertical-align: top; }
+        .student-card { cursor: pointer; transition: transform 0.2s; }
+        .student-card:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .student-card.well-filled { border-left: 4px solid #28a745; }
+        .subject-badge { font-size: 0.7em; margin: 1px; display: inline-block; }
+        .success-badge { font-size: 0.8em; }
+        .stat-card { transition: transform 0.2s; }
+        .stat-card:hover { transform: scale(1.05); }
+        .success-toast { position: fixed; top: 20px; right: 20px; z-index: 9999; }
+        .nav-tabs .nav-link.active { font-weight: bold; background-color: #f8f9fa; }
+        .progress { height: 8px; }
+    </style>
+</head>
+<body>
+    <div class="container-fluid py-4">
+        <!-- Header -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card bg-primary text-white">
+                    <div class="card-body">
+                        <h1 class="card-title"><i class="fas fa-calendar-alt me-3"></i>Smart Timetable Generator</h1>
+                        <p class="card-text">AI-powered clash-free timetable scheduling for students and faculty</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Configuration Section -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0"><i class="fas fa-cog me-2"></i>Configuration</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label">Subjects Count</label>
+                                <input type="number" class="form-control" id="subjectCount" value="20" min="5" max="30">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Teachers Count</label>
+                                <input type="number" class="form-control" id="teacherCount" value="8" min="3" max="16">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Rooms Count</label>
+                                <input type="number" class="form-control" id="roomCount" value="10" min="5" max="12">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Students Count</label>
+                                <input type="number" class="form-control" id="studentCount" value="15" min="5" max="30">
+                            </div>
+                        </div>
+                        <div class="row mt-3">
+                            <div class="col-12">
+                                <button class="btn btn-success me-2" onclick="generateTimetable()">
+                                    <i class="fas fa-play me-2"></i>Generate Timetable
+                                </button>
+                                <button class="btn btn-outline-secondary me-2" onclick="resetTimetable()">
+                                    <i class="fas fa-redo me-2"></i>Reset
+                                </button>
+                                <button class="btn btn-outline-primary" onclick="exportTimetable()">
+                                    <i class="fas fa-download me-2"></i>Export CSV
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistics Section -->
+        <div id="statisticsSection" class="row mb-4" style="display: none;">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0"><i class="fas fa-chart-bar me-2"></i>Statistics & Analytics</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="statisticsCards" class="row g-3"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation & Main Content -->
+        <div id="timetableNavSection" style="display: none;">
+            <ul class="nav nav-tabs mb-4" id="timetableTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="master-tab" data-bs-toggle="tab" data-bs-target="#master" type="button">
+                        <i class="fas fa-table me-2"></i>Master Timetable
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="students-tab" data-bs-toggle="tab" data-bs-target="#students" type="button">
+                        <i class="fas fa-user-graduate me-2"></i>Students View
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="teachers-tab" data-bs-toggle="tab" data-bs-target="#teachers" type="button">
+                        <i class="fas fa-chalkboard-teacher me-2"></i>Teachers View
+                    </button>
+                </li>
+            </ul>
+
+            <div class="tab-content" id="timetableContent">
+                <!-- Master Timetable Tab -->
+                <div class="tab-pane fade show active" id="master" role="tabpanel">
+                    <div class="card">
+                        <div class="card-header bg-primary text-white">
+                            <h5 class="mb-0"><i class="fas fa-calendar me-2"></i>Master Timetable - All Scheduled Classes</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="table-responsive">
+                                <table class="table table-bordered">
+                                    <thead class="table-dark">
+                                        <tr id="timetableGrid"></tr>
+                                    </thead>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Students View Tab -->
+                <div class="tab-pane fade" id="students" role="tabpanel">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="card">
+                                <div class="card-header bg-success text-white">
+                                    <h6 class="mb-0"><i class="fas fa-users me-2"></i>All Students</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="mb-3">
+                                        <select class="form-select" id="studentSelect" onchange="displayStudentTimetable()">
+                                            <option value="">Choose a student...</option>
+                                        </select>
+                                    </div>
+                                    <div id="studentCardsContainer" class="row"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-8">
+                            <div id="studentTimetableContainer">
+                                <div class="alert alert-info text-center">
+                                    Select a student to view their personal timetable
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Teachers View Tab -->
+                <div class="tab-pane fade" id="teachers" role="tabpanel">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="card">
+                                <div class="card-header bg-warning text-white">
+                                    <h6 class="mb-0"><i class="fas fa-chalkboard me-2"></i>All Teachers</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="mb-3">
+                                        <select class="form-select" id="teacherSelect" onchange="displayTeacherTimetable()">
+                                            <option value="">Choose a teacher...</option>
+                                        </select>
+                                    </div>
+                                    <div class="alert alert-info">
+                                        <small><i class="fas fa-info-circle me-2"></i>Teachers are prevented from having multiple classes simultaneously</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-8">
+                            <div id="teacherTimetableContainer">
+                                <div class="alert alert-info text-center">
+                                    Select a teacher to view their teaching schedule
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Workload Analysis Section -->
+        <div id="workloadSection" class="row mt-4" style="display: none;">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header bg-warning text-white">
+                        <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>Teacher Workload Analysis</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="workloadChart" height="300"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0"><i class="fas fa-building me-2"></i>Room Utilization</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="roomChart" height="300"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Modal -->
+    <div class="modal fade" id="loadingModal" tabindex="-1">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-body text-center py-4">
+                    <div class="spinner-border text-primary mb-3" role="status"></div>
+                    <h5>Generating Timetable...</h5>
+                    <p class="text-muted">AI is optimizing your schedule</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        class SmartTimetableGenerator {
+            constructor() {
+                this.subjects = [];
+                this.teachers = [];
+                this.rooms = [];
+                this.students = [];
+                this.timeSlots = [];
+                this.timetable = [];
+                this.studentTimetables = {};
+                this.teacherSchedules = {};
+                this.studentSubjects = {};
+                this.teacherSubjects = {};
+                this.conflicts = [];
+            }
+
+            initializeData() {
+                // Initialize subjects
+                this.subjects = [
+                    'Mathematics', 'Physics', 'Chemistry', 'Biology',
+                    'Computer Science', 'English Literature', 'History',
+                    'Art History', 'Music Theory', 'Economics',
+                    'Business Studies', 'Data Structures', 'Algorithms',
+                    'Database Systems', 'Calculus', 'Statistics',
+                    'Digital Electronics', 'Web Development', 'Machine Learning',
+                    'Software Engineering', 'Network Security', 'Mobile Development',
+                    'Artificial Intelligence', 'Cloud Computing', 'Cyber Security',
+                    'Data Analytics', 'Game Development', 'UI/UX Design',
+                    'Operating Systems', 'Computer Networks'
+                ].slice(0, document.getElementById('subjectCount').value);
+
+                this.teachers = [
+                    'Dr. Smith', 'Prof. Johnson', 'Dr. Williams', 'Prof. Brown',
+                    'Dr. Davis', 'Prof. Miller', 'Dr. Wilson', 'Prof. Taylor',
+                    'Dr. Anderson', 'Prof. Thomas', 'Dr. Jackson', 'Prof. White',
+                    'Dr. Harris', 'Prof. Martin', 'Dr. Thompson', 'Prof. Garcia'
+                ].slice(0, document.getElementById('teacherCount').value);
+
+                this.rooms = [
+                    { name: 'Room A-101', capacity: 40, type: 'Classroom' },
+                    { name: 'Room B-205', capacity: 35, type: 'Classroom' },
+                    { name: 'Room C-301', capacity: 50, type: 'Classroom' },
+                    { name: 'Room D-412', capacity: 45, type: 'Classroom' },
+                    { name: 'Lab X-101', capacity: 25, type: 'Lab' },
+                    { name: 'Lab Y-205', capacity: 30, type: 'Lab' },
+                    { name: 'Auditorium', capacity: 200, type: 'Auditorium' },
+                    { name: 'Room E-105', capacity: 30, type: 'Classroom' },
+                    { name: 'Lab Z-301', capacity: 20, type: 'Lab' },
+                    { name: 'Room F-201', capacity: 40, type: 'Classroom' },
+                    { name: 'Computer Lab A', capacity: 30, type: 'Lab' },
+                    { name: 'Science Lab B', capacity: 25, type: 'Lab' }
+                ].slice(0, document.getElementById('roomCount').value);
+
+                // Initialize individual students
+                const studentCount = document.getElementById('studentCount').value;
+                this.students = [];
+                this.studentSubjects = {};
+                
+                // Create student names
+                const firstNames = ['Alex', 'Taylor', 'Jordan', 'Morgan', 'Casey', 'Riley', 'Avery', 'Quinn', 'Peyton', 'Dakota', 'Skyler', 'Rowan', 'Sage', 'Finley', 'Emerson'];
+                const lastNames = ['Johnson', 'Smith', 'Williams', 'Brown', 'Jones', 'Garcia', 'Miller', 'Davis', 'Rodriguez', 'Martinez', 'Hernandez', 'Lopez', 'Gonzalez', 'Wilson', 'Anderson'];
+                
+                for (let i = 1; i <= studentCount; i++) {
+                    const firstName = firstNames[Math.floor(Math.random() * firstNames.length)];
+                    const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
+                    const studentName = `${firstName} ${lastName} (S${i.toString().padStart(3, '0')})`;
+                    this.students.push(studentName);
+                    
+                    // Assign MORE subjects to each student (8-10 subjects) to fill timetable
+                    const numSubjects = 8 + Math.floor(Math.random() * 3); // 8-10 subjects
+                    const studentSubs = this.getRandomSubjects(numSubjects);
+                    this.studentSubjects[studentName] = studentSubs;
+                }
+
+                // Generate MORE time slots - Full day schedule
+                const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+                const periods = [
+                    '8:00-9:00', '9:00-10:00', '10:00-11:00', 
+                    '11:00-12:00', '12:00-13:00', '13:00-14:00',
+                    '14:00-15:00', '15:00-16:00', '16:00-17:00'
+                ];
+                
+                this.timeSlots = [];
+                days.forEach(day => {
+                    periods.forEach(period => {
+                        this.timeSlots.push(`${day} ${period}`);
+                    });
+                });
+
+                // Initialize teacher-subject assignments with guaranteed coverage
+                this.teacherSubjects = {};
+                const subjectsPerTeacher = Math.ceil(this.subjects.length / this.teachers.length);
+                
+                this.teachers.forEach((teacher, index) => {
+                    const startIdx = index * subjectsPerTeacher;
+                    const endIdx = Math.min(startIdx + subjectsPerTeacher, this.subjects.length);
+                    this.teacherSubjects[teacher] = this.subjects.slice(startIdx, endIdx);
+                });
+
+                // Ensure all subjects are covered by at least one teacher
+                const allCoveredSubjects = new Set(Object.values(this.teacherSubjects).flat());
+                const missingSubjects = this.subjects.filter(subject => !allCoveredSubjects.has(subject));
+                
+                missingSubjects.forEach(subject => {
+                    const teacher = this.teachers.sort((a, b) => 
+                        (this.teacherSubjects[a]?.length || 0) - (this.teacherSubjects[b]?.length || 0)
+                    )[0];
+                    
+                    if (!this.teacherSubjects[teacher]) {
+                        this.teacherSubjects[teacher] = [];
+                    }
+                    this.teacherSubjects[teacher].push(subject);
+                });
+            }
+
+            getRandomSubjects(count) {
+                const shuffled = [...this.subjects].sort(() => 0.5 - Math.random());
+                return shuffled.slice(0, count);
+            }
+
+            generateTimetable() {
+                this.timetable = [];
+                this.studentTimetables = {};
+                this.teacherSchedules = {};
+                this.conflicts = [];
+
+                // Initialize student timetables
+                this.students.forEach(student => {
+                    this.studentTimetables[student] = [];
+                });
+
+                // Initialize teacher schedules
+                this.teachers.forEach(teacher => {
+                    this.teacherSchedules[teacher] = [];
+                });
+
+                console.log('Starting FULL timetable generation...');
+                
+                // PHASE 1: Schedule core subjects for all students
+                let scheduledInPhase1 = this.coreSchedulingPhase();
+                
+                // PHASE 2: Fill remaining slots with additional classes
+                let scheduledInPhase2 = this.fillSchedulingPhase();
+                
+                console.log(`Scheduled ${scheduledInPhase1} classes in Phase 1`);
+                console.log(`Scheduled ${scheduledInPhase2} classes in Phase 2`);
+                console.log(`Total scheduled: ${this.timetable.length}`);
+
+                // Verify scheduling density
+                this.verifySchedulingDensity();
+
+                return {
+                    timetable: this.timetable,
+                    studentTimetables: this.studentTimetables,
+                    teacherSchedules: this.teacherSchedules,
+                    studentSubjects: this.studentSubjects,
+                    conflicts: this.conflicts,
+                    scheduledCount: this.timetable.length,
+                    totalSubjects: this.subjects.length,
+                    successRate: this.calculateSuccessRate()
+                };
+            }
+
+            coreSchedulingPhase() {
+                let scheduledCount = 0;
+
+                // Schedule all required subjects for each student
+                this.students.forEach(student => {
+                    const studentSubjects = this.studentSubjects[student];
+                    
+                    studentSubjects.forEach(subject => {
+                        if (this.studentTimetables[student].some(cls => cls.subject === subject)) {
+                            return; // Already scheduled
+                        }
+
+                        const teacher = this.findAvailableTeacherForSubject(subject);
+                        if (!teacher) return;
+
+                        const room = this.findBestAvailableRoom(subject);
+                        if (!room) return;
+
+                        const timeSlot = this.findOptimalTimeSlot(teacher, room.name, student);
+                        if (!timeSlot) return;
+
+                        // Schedule the class
+                        const classEntry = {
+                            subject: subject,
+                            teacher: teacher,
+                            room: room.name,
+                            timeSlot: timeSlot,
+                            roomType: room.type,
+                            roomCapacity: room.capacity,
+                            student: student,
+                            studentCount: 1
+                        };
+
+                        this.timetable.push(classEntry);
+                        this.studentTimetables[student].push(classEntry);
+                        this.teacherSchedules[teacher].push(classEntry);
+                        
+                        scheduledCount++;
+                    });
+                });
+
+                return scheduledCount;
+            }
+
+            fillSchedulingPhase() {
+                let fillCount = 0;
+                const maxAdditionalClasses = 5; // Maximum additional classes per student
+
+                // Add additional classes to fill timetables
+                this.students.forEach(student => {
+                    const currentClasses = this.studentTimetables[student].length;
+                    const targetClasses = Math.min(this.timeSlots.length - 2, 12); // Leave 1-2 free slots
+                    
+                    if (currentClasses >= targetClasses) return;
+
+                    const additionalNeeded = targetClasses - currentClasses;
+                    const availableSubjects = this.subjects.filter(subject => 
+                        !this.studentSubjects[student].includes(subject)
+                    );
+
+                    // Try to add additional classes
+                    for (let i = 0; i < Math.min(additionalNeeded, availableSubjects.length, maxAdditionalClasses); i++) {
+                        const subject = availableSubjects[i];
+                        const teacher = this.findAvailableTeacherForSubject(subject);
+                        if (!teacher) continue;
+
+                        const room = this.findBestAvailableRoom(subject);
+                        if (!room) continue;
+
+                        const timeSlot = this.findOptimalTimeSlot(teacher, room.name, student);
+                        if (!timeSlot) continue;
+
+                        const classEntry = {
+                            subject: subject,
+                            teacher: teacher,
+                            room: room.name,
+                            timeSlot: timeSlot,
+                            roomType: room.type,
+                            roomCapacity: room.capacity,
+                            student: student,
+                            studentCount: 1,
+                            additionalClass: true
+                        };
+
+                        this.timetable.push(classEntry);
+                        this.studentTimetables[student].push(classEntry);
+                        this.teacherSchedules[teacher].push(classEntry);
+                        
+                        fillCount++;
+                    }
+                });
+
+                return fillCount;
+            }
+
+            findAvailableTeacherForSubject(subject) {
+                // Find teachers who can teach this subject
+                const availableTeachers = [];
+                for (const [teacher, subjects] of Object.entries(this.teacherSubjects)) {
+                    if (subjects.includes(subject)) {
+                        availableTeachers.push(teacher);
+                    }
+                }
+
+                if (availableTeachers.length === 0) {
+                    // If no subject specialist, use any available teacher
+                    return this.teachers[Math.floor(Math.random() * this.teachers.length)];
+                }
+
+                // Return teacher with least workload
+                return availableTeachers.sort((a, b) => {
+                    const aClasses = this.timetable.filter(cls => cls.teacher === a).length;
+                    const bClasses = this.timetable.filter(cls => cls.teacher === b).length;
+                    return aClasses - bClasses;
+                })[0] || this.teachers[0];
+            }
+
+            findBestAvailableRoom(subject) {
+                let suitableRooms = [];
+                
+                // Room type preference
+                if (subject.includes('Lab') || subject.includes('Computer') || 
+                    subject.includes('Chemistry') || subject.includes('Biology') ||
+                    subject.includes('Electronics') || subject.includes('Programming') ||
+                    subject.includes('Software') || subject.includes('Network') ||
+                    subject.includes('Digital') || subject.includes('Machine') ||
+                    subject.includes('Artificial') || subject.includes('Data') ||
+                    subject.includes('Game') || subject.includes('Cloud') ||
+                    subject.includes('Cyber')) {
+                    suitableRooms = this.rooms.filter(room => room.type === 'Lab');
+                } else if (subject.includes('Art') || subject.includes('Music') || subject.includes('Drama')) {
+                    suitableRooms = this.rooms.filter(room => room.type === 'Auditorium');
+                } else {
+                    suitableRooms = this.rooms.filter(room => room.type === 'Classroom');
+                }
+
+                // If no suitable rooms, use any room
+                if (suitableRooms.length === 0) {
+                    suitableRooms = this.rooms;
+                }
+
+                // Find room with least usage
+                const roomUsage = {};
+                this.rooms.forEach(room => roomUsage[room.name] = 0);
+                this.timetable.forEach(cls => roomUsage[cls.room]++);
+
+                return suitableRooms.sort((a, b) => roomUsage[a.name] - roomUsage[b.name])[0] || this.rooms[0];
+            }
+
+            findOptimalTimeSlot(teacher, room, student) {
+                // Get constraints - TEACHER CONSTRAINT IS NOW HARD
+                const studentClasses = this.timetable.filter(cls => cls.student === student);
+                const teacherClasses = this.timetable.filter(cls => cls.teacher === teacher);
+                const roomClasses = this.timetable.filter(cls => cls.room === room);
+
+                // TEACHERS CANNOT TEACH MULTIPLE CLASSES SIMULTANEOUSLY
+                const usedTimeSlots = new Set([
+                    ...roomClasses.map(cls => cls.timeSlot),
+                    ...studentClasses.map(cls => cls.timeSlot),
+                    ...teacherClasses.map(cls => cls.timeSlot)
+                ]);
+
+                // Find available time slots
+                const availableSlots = this.timeSlots.filter(slot => !usedTimeSlots.has(slot));
+
+                if (availableSlots.length > 0) {
+                    // Prefer slots that balance the weekly schedule
+                    return this.findBalancedTimeSlot(availableSlots, student, teacher);
+                }
+
+                return null;
+            }
+
+            findBalancedTimeSlot(availableSlots, student, teacher) {
+                // Count current classes per day for this student AND teacher
+                const studentDayCount = {
+                    'Mon': 0, 'Tue': 0, 'Wed': 0, 'Thu': 0, 'Fri': 0
+                };
+                
+                const teacherDayCount = {
+                    'Mon': 0, 'Tue': 0, 'Wed': 0, 'Thu': 0, 'Fri': 0
+                };
+
+                // Count student's current classes
+                this.timetable.filter(cls => cls.student === student).forEach(cls => {
+                    const day = cls.timeSlot.split(' ')[0];
+                    if (studentDayCount[day] !== undefined) {
+                        studentDayCount[day]++;
+                    }
+                });
+
+                // Count teacher's current classes
+                this.timetable.filter(cls => cls.teacher === teacher).forEach(cls => {
+                    const day = cls.timeSlot.split(' ')[0];
+                    if (teacherDayCount[day] !== undefined) {
+                        teacherDayCount[day]++;
+                    }
+                });
+
+                // Find days with least classes for BOTH student and teacher
+                const optimalDays = [];
+                Object.keys(studentDayCount).forEach(day => {
+                    const studentLoad = studentDayCount[day];
+                    const teacherLoad = teacherDayCount[day];
+                    const totalLoad = studentLoad + teacherLoad;
+                    optimalDays.push({ day, studentLoad, teacherLoad, totalLoad });
+                });
+
+                // Sort by total load (prefer days with least combined workload)
+                optimalDays.sort((a, b) => a.totalLoad - b.totalLoad);
+
+                // Try slots on optimal days first
+                for (const { day } of optimalDays) {
+                    const preferredSlots = availableSlots.filter(slot => slot.startsWith(day));
+                    if (preferredSlots.length > 0) {
+                        return preferredSlots[0];
+                    }
+                }
+
+                return availableSlots[0];
+            }
+
+            verifySchedulingDensity() {
+                console.log('=== SCHEDULING DENSITY ANALYSIS ===');
+                
+                this.students.forEach(student => {
+                    const scheduledCount = this.studentTimetables[student].length;
+                    const totalSlots = this.timeSlots.length;
+                    const freeSlots = totalSlots - scheduledCount;
+                    const density = (scheduledCount / totalSlots) * 100;
+                    
+                    console.log(`📊 ${student}: ${scheduledCount}/${totalSlots} slots (${density.toFixed(1)}% full, ${freeSlots} free)`);
+                });
+
+                // ENHANCED: Teacher workload analysis with conflict detection
+                console.log('=== TEACHER WORKLOAD ANALYSIS ===');
+                let totalTeacherConflicts = 0;
+                
+                this.teachers.forEach(teacher => {
+                    const teacherClasses = this.timetable.filter(cls => cls.teacher === teacher);
+                    const simultaneousData = this.calculateSimultaneousClasses(teacher);
+                    
+                    console.log(`👨‍🏫 ${teacher}: ${teacherClasses.length} total classes`);
+                    
+                    if (simultaneousData.hasConflicts) {
+                        console.log(`   ❌ TEACHER CONFLICTS DETECTED:`);
+                        simultaneousData.teacherConflicts.forEach(conflict => {
+                            console.log(`      ⚠ ${conflict.timeSlot}: ${conflict.conflictCount} classes`);
+                            conflict.classes.forEach(cls => {
+                                console.log(`        - ${cls.subject} with ${cls.student} in ${cls.room}`);
+                            });
+                        });
+                        totalTeacherConflicts++;
+                    } else {
+                        console.log(`   ✅ No scheduling conflicts`);
+                    }
+                });
+
+                if (totalTeacherConflicts > 0) {
+                    console.log(`❌ TOTAL TEACHER CONFLICTS: ${totalTeacherConflicts}`);
+                } else {
+                    console.log(`✅ ALL TEACHERS: Conflict-free schedules`);
+                }
+            }
+
+            calculateSimultaneousClasses(teacher) {
+                const teacherClasses = this.timetable.filter(cls => cls.teacher === teacher);
+                const timeSlotCount = {};
+                
+                teacherClasses.forEach(cls => {
+                    timeSlotCount[cls.timeSlot] = (timeSlotCount[cls.timeSlot] || 0) + 1;
+                });
+
+                const maxSimultaneous = Math.max(...Object.values(timeSlotCount), 0);
+                const simultaneousSlots = Object.keys(timeSlotCount).filter(slot => timeSlotCount[slot] > 1);
+                
+                // Detect and report teacher conflicts
+                const teacherConflicts = simultaneousSlots.map(slot => ({
+                    timeSlot: slot,
+                    classes: teacherClasses.filter(cls => cls.timeSlot === slot),
+                    conflictCount: timeSlotCount[slot]
+                }));
+
+                return {
+                    maxSimultaneous,
+                    simultaneousSlots,
+                    teacherConflicts,
+                    hasConflicts: simultaneousSlots.length > 0
+                };
+            }
+
+            calculateSuccessRate() {
+                let totalRequiredClasses = 0;
+                let totalScheduledClasses = 0;
+
+                this.students.forEach(student => {
+                    const requiredCount = this.studentSubjects[student].length;
+                    const scheduledCount = this.studentTimetables[student].length;
+                    totalRequiredClasses += requiredCount;
+                    totalScheduledClasses += scheduledCount;
+                });
+
+                const successRate = totalRequiredClasses > 0 ? (totalScheduledClasses / totalRequiredClasses) * 100 : 100;
+                console.log(`Overall Success Rate: ${successRate.toFixed(1)}%`);
+                return successRate;
+            }
+
+            getStatistics() {
+                const teacherWorkload = {};
+                const teacherSimultaneous = {};
+                
+                this.teachers.forEach(teacher => {
+                    teacherWorkload[teacher] = this.timetable.filter(cls => cls.teacher === teacher).length;
+                    teacherSimultaneous[teacher] = this.calculateSimultaneousClasses(teacher).maxSimultaneous;
+                });
+
+                const roomUtilization = {};
+                this.rooms.forEach(room => {
+                    roomUtilization[room.name] = this.timetable.filter(cls => cls.room === room.name).length;
+                });
+
+                const studentStats = {};
+                let perfectlyScheduledStudents = 0;
+                let wellScheduledStudents = 0;
+                
+                this.students.forEach(student => {
+                    const scheduled = this.studentTimetables[student].length;
+                    const required = this.studentSubjects[student].length;
+                    const freeSlots = this.timeSlots.length - scheduled;
+                    studentStats[student] = { scheduled, required, freeSlots };
+                    
+                    if (freeSlots <= 2) {
+                        wellScheduledStudents++;
+                    }
+                    if (scheduled === required) {
+                        perfectlyScheduledStudents++;
+                    }
+                });
+
+                const subjectCoverage = new Set(this.timetable.map(cls => cls.subject)).size;
+                const successRate = this.calculateSuccessRate();
+
+                // Calculate average free slots per student
+                const totalFreeSlots = Object.values(studentStats).reduce((sum, stat) => sum + stat.freeSlots, 0);
+                const avgFreeSlots = totalFreeSlots / this.students.length;
+
+                return {
+                    teacherWorkload,
+                    teacherSimultaneous,
+                    roomUtilization,
+                    studentStats,
+                    subjectCoverage,
+                    totalClasses: this.timetable.length,
+                    averageClassesPerStudent: this.timetable.length / this.students.length,
+                    successRate: successRate,
+                    perfectlyScheduledStudents: perfectlyScheduledStudents,
+                    wellScheduledStudents: wellScheduledStudents,
+                    totalStudents: this.students.length,
+                    avgFreeSlots: avgFreeSlots,
+                    totalTimeSlots: this.timeSlots.length
+                };
+            }
+        }
+
+        // Global instance
+        const timetableGenerator = new SmartTimetableGenerator();
+
+        // Chart instances
+        let workloadChartInstance = null;
+        let roomChartInstance = null;
+
+        function destroyCharts() {
+            if (workloadChartInstance) {
+                workloadChartInstance.destroy();
+                workloadChartInstance = null;
+            }
+            if (roomChartInstance) {
+                roomChartInstance.destroy();
+                roomChartInstance = null;
+            }
+        }
+
+        function generateTimetable() {
+            const loadingModal = new bootstrap.Modal(document.getElementById('loadingModal'));
+            loadingModal.show();
+
+            setTimeout(() => {
+                try {
+                    // Destroy existing charts before creating new ones
+                    destroyCharts();
+                    
+                    timetableGenerator.initializeData();
+                    const result = timetableGenerator.generateTimetable();
+                    const stats = timetableGenerator.getStatistics();
+
+                    displayMasterTimetable(result.timetable);
+                    populateStudentSelect();
+                    displayStudentCards();
+                    populateTeacherSelect();
+                    displayStatistics(stats);
+                    displayCharts(stats);
+
+                    loadingModal.hide();
+
+                    // Show all sections
+                    document.getElementById('statisticsSection').style.display = 'block';
+                    document.getElementById('timetableNavSection').style.display = 'block';
+                    document.getElementById('workloadSection').style.display = 'block';
+
+                    // Show success message
+                    if (stats.avgFreeSlots <= 2) {
+                        showSuccessMessage(`🎉 EXCELLENT! Timetables are 90%+ filled (avg ${stats.avgFreeSlots.toFixed(1)} free slots/student)`);
+                    } else if (stats.successRate === 100) {
+                        showSuccessMessage(`✅ 100% SUCCESS! All required subjects scheduled`);
+                    } else {
+                        showSuccessMessage(`📊 ${stats.successRate.toFixed(1)}% Success - ${stats.wellScheduledStudents}/${stats.totalStudents} students with full schedules`);
+                    }
+                } catch (error) {
+                    loadingModal.hide();
+                    showErrorMessage('Error generating timetable: ' + error.message);
+                    console.error('Timetable generation error:', error);
+                }
+            }, 800);
+        }
+
+        function showSuccessMessage(message) {
+            const toastContainer = document.createElement('div');
+            toastContainer.className = 'success-toast';
+            toastContainer.innerHTML = `
+                <div class="toast align-items-center text-white bg-success border-0 show" role="alert">
+                    <div class="d-flex">
+                        <div class="toast-body">
+                            <i class="fas fa-check-circle me-2"></i>${message}
+                        </div>
+                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(toastContainer);
+
+            setTimeout(() => {
+                if (toastContainer.parentNode) {
+                    toastContainer.parentNode.removeChild(toastContainer);
+                }
+            }, 5000);
+        }
+
+        function showErrorMessage(message) {
+            const toastContainer = document.createElement('div');
+            toastContainer.className = 'success-toast';
+            toastContainer.innerHTML = `
+                <div class="toast align-items-center text-white bg-danger border-0 show" role="alert">
+                    <div class="d-flex">
+                        <div class="toast-body">
+                            <i class="fas fa-exclamation-triangle me-2"></i>${message}
+                        </div>
+                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(toastContainer);
+
+            setTimeout(() => {
+                if (toastContainer.parentNode) {
+                    toastContainer.parentNode.removeChild(toastContainer);
+                }
+            }, 5000);
+        }
+
+        function displayMasterTimetable(timetable) {
+            const timetableGrid = document.getElementById('timetableGrid');
+            timetableGrid.innerHTML = '';
+
+            const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+            const periods = ['8:00-9:00', '9:00-10:00', '10:00-11:00', '11:00-12:00', '12:00-13:00', '13:00-14:00', '14:00-15:00', '15:00-16:00', '16:00-17:00'];
+            
+            let headerRow = '<tr><th>Time/Day</th>';
+            days.forEach(day => {
+                headerRow += `<th class="text-center">${day}</th>`;
+            });
+            headerRow += '</tr>';
+            timetableGrid.innerHTML = headerRow;
+
+            // Calculate teacher conflicts for each time slot
+            const teacherConflicts = {};
+            timetable.forEach(cls => {
+                if (!teacherConflicts[cls.timeSlot]) {
+                    teacherConflicts[cls.timeSlot] = {};
+                }
+                if (!teacherConflicts[cls.timeSlot][cls.teacher]) {
+                    teacherConflicts[cls.timeSlot][cls.teacher] = [];
+                }
+                teacherConflicts[cls.timeSlot][cls.teacher].push(cls);
+            });
+
+            periods.forEach(period => {
+                let row = `<tr><td class="timetable-header">${period}</td>`;
+                
+                days.forEach(day => {
+                    const timeSlot = `${day} ${period}`;
+                    const classes = timetable.filter(cls => cls.timeSlot === timeSlot);
+                    
+                    let cellContent = '';
+                    if (classes.length > 0) {
+                        classes.forEach(cls => {
+                            const roomTypeClass = cls.roomType === 'Lab' ? 'class-lab' : 
+                                                 cls.roomType === 'Auditorium' ? 'class-auditorium' : 'class-scheduled';
+                            
+                            // Check if teacher has conflicts at this time (should be 0 with fix)
+                            const teacherClassCount = teacherConflicts[timeSlot] && 
+                                                    teacherConflicts[timeSlot][cls.teacher] ? 
+                                                    teacherConflicts[timeSlot][cls.teacher].length : 1;
+                            
+                            // Only show warning if there's actually a conflict (shouldn't happen now)
+                            const hasConflict = teacherClassCount > 1;
+                            const conflictClass = hasConflict ? 'teacher-conflict-warning' : '';
+                            
+                            cellContent += `
+                                <div class="${roomTypeClass} ${conflictClass} p-2 mb-2 rounded">
+                                    <strong>${cls.subject}</strong><br>
+                                    <small>${cls.teacher} ${hasConflict ? '🔴 CONFLICT!' : ''}</small><br>
+                                    <small class="text-success">${cls.student}</small><br>
+                                    <small class="text-muted">${cls.room}</small>
+                                    ${cls.additionalClass ? '<br><small class="text-info"><i class="fas fa-plus"></i> Extra</small>' : ''}
+                                </div>
+                            `;
+                        });
+                    } else {
+                        cellContent = '<div class="text-muted text-center mt-4">--- Free ---</div>';
+                    }
+                    
+                    row += `<td class="timetable-cell">${cellContent}</td>`;
+                });
+                
+                row += '</tr>';
+                timetableGrid.innerHTML += row;
+            });
+        }
+
+        function populateStudentSelect() {
+            const select = document.getElementById('studentSelect');
+            select.innerHTML = '<option value="">Choose a student...</option>';
+            
+            timetableGenerator.students.forEach(student => {
+                const classCount = timetableGenerator.studentTimetables[student].length;
+                const subjectCount = timetableGenerator.studentSubjects[student].length;
+                const freeSlots = timetableGenerator.timeSlots.length - classCount;
+                const isWellFilled = freeSlots <= 2;
+                
+                const option = document.createElement('option');
+                option.value = student;
+                option.textContent = `${student} ${isWellFilled ? '✓' : ''} (${classCount}/${timetableGenerator.timeSlots.length} slots)`;
+                select.appendChild(option);
+            });
+        }
+
+        function displayStudentCards() {
+            const container = document.getElementById('studentCardsContainer');
+            container.innerHTML = '';
+            
+            timetableGenerator.students.forEach(student => {
+                const subjects = timetableGenerator.studentSubjects[student];
+                const classCount = timetableGenerator.studentTimetables[student].length;
+                const totalSlots = timetableGenerator.timeSlots.length;
+                const freeSlots = totalSlots - classCount;
+                const scheduledPercent = Math.round((classCount / totalSlots) * 100);
+                const isWellFilled = freeSlots <= 2;
+                
+                const card = document.createElement('div');
+                card.className = 'col-md-4 mb-3';
+                card.innerHTML = `
+                    <div class="card student-card h-100 ${isWellFilled ? 'well-filled' : ''}" onclick="selectStudent('${student}')">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <h6 class="card-title">${student}</h6>
+                                ${isWellFilled ? 
+                                    '<span class="badge success-badge bg-success"><i class="fas fa-check"></i> ' + scheduledPercent + '% Full</span>' : 
+                                    `<span class="badge bg-warning">${scheduledPercent}%</span>`
+                                }
+                            </div>
+                            <div class="mb-2">
+                                <small class="text-muted">${classCount}/${totalSlots} slots • ${freeSlots} free</small>
+                                <div class="progress" style="height: 5px;">
+                                    <div class="progress-bar ${isWellFilled ? 'bg-success' : scheduledPercent < 70 ? 'bg-warning' : 'bg-info'}" 
+                                         style="width: ${scheduledPercent}%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                ${subjects.map(subject => {
+                                    const isScheduled = timetableGenerator.studentTimetables[student].some(cls => cls.subject === subject);
+                                    return `<span class="badge subject-badge ${isScheduled ? 'bg-success' : 'bg-light text-dark'}">${subject}${isScheduled ? ' ✓' : ''}</span>`;
+                                }).join('')}
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function selectStudent(student) {
+            document.getElementById('studentSelect').value = student;
+            displayStudentTimetable();
+        }
+
+        function displayStudentTimetable() {
+            const student = document.getElementById('studentSelect').value;
+            const container = document.getElementById('studentTimetableContainer');
+            
+            if (!student) {
+                container.innerHTML = '<div class="alert alert-info text-center">Select a student to view their timetable</div>';
+                return;
+            }
+
+            const timetable = timetableGenerator.studentTimetables[student];
+            const subjects = timetableGenerator.studentSubjects[student];
+            const totalSlots = timetableGenerator.timeSlots.length;
+            const scheduledCount = timetable.length;
+            const freeSlots = totalSlots - scheduledCount;
+            const scheduledPercent = Math.round((scheduledCount / totalSlots) * 100);
+            const isWellFilled = freeSlots <= 2;
+            
+            let html = `
+                <div class="card">
+                    <div class="card-header ${isWellFilled ? 'bg-success' : 'bg-primary'} text-white">
+                        <h5 class="card-title mb-0">
+                            <i class="fas fa-user-graduate me-2"></i>${student} - Personal Timetable
+                            ${isWellFilled ? '<span class="badge bg-light text-success ms-2"><i class="fas fa-check"></i> Well-Filled Schedule</span>' : ''}
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row mb-3">
+                            <div class="col-md-3">
+                                <strong>Total Subjects:</strong> ${subjects.length}
+                            </div>
+                            <div class="col-md-3">
+                                <strong>Classes Scheduled:</strong> ${scheduledCount}/${totalSlots}
+                            </div>
+                            <div class="col-md-3">
+                                <strong>Free Slots:</strong> ${freeSlots}
+                            </div>
+                            <div class="col-md-3">
+                                <strong>Completion:</strong> 
+                                <span class="badge ${isWellFilled ? 'bg-success' : scheduledPercent < 70 ? 'bg-warning' : 'bg-info'}">
+                                    ${scheduledPercent}% ${isWellFilled ? '✓' : ''}
+                                </span>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <strong>Subjects:</strong>
+                            <div>${subjects.map(subject => {
+                                const isScheduled = timetable.some(cls => cls.subject === subject);
+                                return `<span class="badge ${isScheduled ? 'bg-success' : 'bg-secondary'} me-1 mb-1">${subject}${isScheduled ? ' ✓' : ''}</span>`;
+                            }).join('')}</div>
+                        </div>
+            `;
+
+            if (timetable.length > 0) {
+                // Create weekly timetable view for the student
+                html += `<h6 class="mt-4 mb-3"><i class="fas fa-calendar-week me-2"></i>Weekly Schedule</h6>`;
+                html += `<div class="table-responsive"><table class="table table-bordered">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Monday</th>
+                                    <th>Tuesday</th>
+                                    <th>Wednesday</th>
+                                    <th>Thursday</th>
+                                    <th>Friday</th>
+                                </tr>
+                            </thead>
+                            <tbody>`;
+                
+                const periods = ['8:00-9:00', '9:00-10:00', '10:00-11:00', '11:00-12:00', '12:00-13:00', '13:00-14:00', '14:00-15:00', '15:00-16:00', '16:00-17:00'];
+                const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+                
+                periods.forEach(period => {
+                    html += `<tr><td class="timetable-header">${period}</td>`;
+                    
+                    days.forEach(day => {
+                        const timeSlot = `${day} ${period}`;
+                        const classAtSlot = timetable.find(cls => cls.timeSlot === timeSlot);
+                        
+                        if (classAtSlot) {
+                            const roomTypeClass = classAtSlot.roomType === 'Lab' ? 'class-lab' : 
+                                                classAtSlot.roomType === 'Auditorium' ? 'class-auditorium' : 'class-scheduled';
+                            const additionalIndicator = classAtSlot.additionalClass ? '<br><small class="text-info"><i class="fas fa-plus"></i> Extra Class</small>' : '';
+                            
+                            html += `<td class="${roomTypeClass}">
+                                        <strong>${classAtSlot.subject}</strong><br>
+                                        <small>${classAtSlot.teacher}</small><br>
+                                        <small class="text-muted">${classAtSlot.room}</small>
+                                        ${additionalIndicator}
+                                    </td>`;
+                        } else {
+                            html += `<td class="text-muted text-center">--- Free ---</td>`;
+                        }
+                    });
+                    
+                    html += `</tr>`;
+                });
+                
+                html += `</tbody></table></div>`;
+            } else {
+                html += `<div class="alert alert-warning text-center">No classes scheduled for ${student}</div>`;
+            }
+            
+            html += `</div></div>`;
+            container.innerHTML = html;
+        }
+
+        function populateTeacherSelect() {
+            const select = document.getElementById('teacherSelect');
+            select.innerHTML = '<option value="">Choose a teacher...</option>';
+            
+            timetableGenerator.teachers.forEach(teacher => {
+                const classCount = timetableGenerator.timetable.filter(cls => cls.teacher === teacher).length;
+                const simultaneousData = timetableGenerator.calculateSimultaneousClasses(teacher);
+                const option = document.createElement('option');
+                option.value = teacher;
+                option.textContent = `${teacher} (${classCount} classes${simultaneousData.hasConflicts ? ' ⚠ CONFLICTS' : ''})`;
+                select.appendChild(option);
+            });
+        }
+
+        function displayTeacherTimetable() {
+            const teacher = document.getElementById('teacherSelect').value;
+            const container = document.getElementById('teacherTimetableContainer');
+            
+            if (!teacher) {
+                container.innerHTML = '<div class="alert alert-info text-center">Select a teacher to view their schedule</div>';
+                return;
+            }
+
+            const timetable = timetableGenerator.teacherSchedules[teacher];
+            const simultaneousData = timetableGenerator.calculateSimultaneousClasses(teacher);
+            
+            let html = `
+                <div class="card">
+                    <div class="card-header ${simultaneousData.hasConflicts ? 'bg-danger' : 'bg-success'} text-white">
+                        <h5 class="card-title mb-0">
+                            <i class="fas fa-chalkboard-teacher me-2"></i>${teacher} - Teaching Schedule
+                            ${simultaneousData.hasConflicts ? 
+                                '<span class="badge bg-warning ms-2">⚠ TEACHER CONFLICTS DETECTED</span>' :
+                                '<span class="badge bg-success ms-2">✅ Conflict-Free Schedule</span>'
+                            }
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row mb-3">
+                            <div class="col-md-3">
+                                <strong>Total Classes:</strong> ${timetable.length}
+                            </div>
+                            <div class="col-md-3">
+                                <strong>Unique Students:</strong> ${new Set(timetable.map(cls => cls.student)).size}
+                            </div>
+                            <div class="col-md-3">
+                                <strong>Daily Average:</strong> ${(timetable.length / 5).toFixed(1)}
+                            </div>
+                            <div class="col-md-3">
+                                <strong>Status:</strong> 
+                                <span class="badge ${simultaneousData.hasConflicts ? 'bg-danger' : 'bg-success'}">
+                                    ${simultaneousData.hasConflicts ? 'Has Conflicts' : 'No Conflicts'}
+                                </span>
+                            </div>
+                        </div>
+            `;
+
+            // Show conflicts prominently
+            if (simultaneousData.hasConflicts) {
+                html += `
+                    <div class="alert alert-danger">
+                        <strong>🚨 TEACHER SCHEDULING CONFLICTS DETECTED:</strong><br>
+                        ${simultaneousData.teacherConflicts.map(conflict => 
+                            `• <strong>${conflict.timeSlot}</strong>: ${conflict.conflictCount} classes scheduled<br>
+                             ${conflict.classes.map(cls => 
+                               `  - ${cls.subject} with ${cls.student} in ${cls.room}`
+                             ).join('<br>')}`
+                        ).join('<br>')}
+                    </div>
+                `;
+            }
+
+            if (timetable.length > 0) {
+                html += `<div class="table-responsive"><table class="table table-striped">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Subject</th>
+                                    <th>Student</th>
+                                    <th>Room</th>
+                                    <th>Type</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>`;
+                
+                const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+                days.forEach(day => {
+                    const dayClasses = timetable.filter(cls => cls.timeSlot.startsWith(day));
+                    dayClasses.sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
+                    
+                    dayClasses.forEach(cls => {
+                        const isConflict = simultaneousData.simultaneousSlots.includes(cls.timeSlot);
+                        html += `<tr ${isConflict ? 'class="table-danger"' : ''}>
+                            <td><strong>${cls.timeSlot}</strong></td>
+                            <td>${cls.subject} ${cls.additionalClass ? '<span class="badge bg-info">Extra</span>' : ''}</td>
+                            <td>${cls.student}</td>
+                            <td>${cls.room}</td>
+                            <td><span class="badge ${cls.roomType === 'Lab' ? 'bg-info' : cls.roomType === 'Auditorium' ? 'bg-warning' : 'bg-secondary'}">${cls.roomType}</span></td>
+                            <td>${isConflict ? '<span class="badge bg-danger">CONFLICT</span>' : '<span class="badge bg-success">OK</span>'}</td>
+                        </tr>`;
+                    });
+                });
+                
+                html += `</tbody></table></div>`;
+            } else {
+                html += `<div class="alert alert-warning text-center">No classes scheduled for ${teacher}</div>`;
+            }
+            
+            html += `</div></div>`;
+            container.innerHTML = html;
+        }
+
+        function displayStatistics(stats) {
+            const statsContainer = document.getElementById('statisticsCards');
+            const isWellFilled = stats.avgFreeSlots <= 2;
+            
+            statsContainer.innerHTML = `
+                <div class="col-md-2">
+                    <div class="card stat-card ${isWellFilled ? 'bg-success' : 'bg-primary'} text-white">
+                        <div class="card-body text-center">
+                            <h4>${stats.totalClasses}</h4>
+                            <p>Total Classes</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card stat-card bg-success text-white">
+                        <div class="card-body text-center">
+                            <h4>${stats.totalStudents}</h4>
+                            <p>Students</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card stat-card ${isWellFilled ? 'bg-success' : 'bg-info'} text-white">
+                        <div class="card-body text-center">
+                            <h4>${stats.avgFreeSlots.toFixed(1)}</h4>
+                            <p>Avg Free Slots</p>
+                            <small>${isWellFilled ? '✓ Well-filled' : 'Moderate'}</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card stat-card bg-warning text-white">
+                        <div class="card-body text-center">
+                            <h4>${stats.averageClassesPerStudent.toFixed(1)}</h4>
+                            <p>Avg Classes/Student</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card stat-card bg-danger text-white">
+                        <div class="card-body text-center">
+                            <h4>${Object.keys(stats.teacherWorkload).length}</h4>
+                            <p>Teachers</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card stat-card bg-secondary text-white">
+                        <div class="card-body text-center">
+                            <h4>${Object.keys(stats.roomUtilization).length}</h4>
+                            <p>Rooms</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function displayCharts(stats) {
+            // Destroy existing charts first
+            destroyCharts();
+
+            // Teacher Workload Chart
+            const workloadCtx = document.getElementById('workloadChart').getContext('2d');
+            workloadChartInstance = new Chart(workloadCtx, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(stats.teacherWorkload),
+                    datasets: [{
+                        label: 'Total Classes',
+                        data: Object.values(stats.teacherWorkload),
+                        backgroundColor: 'rgba(54, 162, 235, 0.8)',
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Number of Classes' }
+                        },
+                        x: {
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Room Utilization Chart
+            const roomCtx = document.getElementById('roomChart').getContext('2d');
+            roomChartInstance = new Chart(roomCtx, {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(stats.roomUtilization),
+                    datasets: [{
+                        data: Object.values(stats.roomUtilization),
+                        backgroundColor: [
+                            '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', 
+                            '#9966FF', '#FF9F40', '#FF6384', '#C9CBCF', 
+                            '#4BC0C0', '#FF6384', '#36A2EB', '#FFCE56'
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { 
+                            position: 'right',
+                            labels: { font: { size: 10 } }
+                        } 
+                    }
+                }
+            });
+        }
+
+        function resetTimetable() {
+            // Destroy charts when resetting
+            destroyCharts();
+            
+            document.getElementById('statisticsSection').style.display = 'none';
+            document.getElementById('timetableNavSection').style.display = 'none';
+            document.getElementById('workloadSection').style.display = 'none';
+            
+            document.getElementById('subjectCount').value = 20;
+            document.getElementById('teacherCount').value = 8;
+            document.getElementById('roomCount').value = 10;
+            document.getElementById('studentCount').value = 15;
+        }
+
+        function exportTimetable() {
+            const timetable = timetableGenerator.timetable;
+            if (!timetable.length) {
+                alert('No timetable to export! Generate a timetable first.');
+                return;
+            }
+
+            let csv = 'Subject,Teacher,Room,Time Slot,Student,Room Type,Additional Class\n';
+            timetable.forEach(cls => {
+                csv += `"${cls.subject}","${cls.teacher}","${cls.room}","${cls.timeSlot}","${cls.student}","${cls.roomType}","${cls.additionalClass || false}"\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'smart_timetable.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+            
+            showSuccessMessage('📊 Timetable exported successfully!');
+        }
+    </script>
+</body>
+</html>
