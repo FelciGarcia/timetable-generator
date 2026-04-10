@@ -1,0 +1,119 @@
+# Application Configuration
+
+app:
+  name: "Timetable Generator"
+  version: "1.0.0"
+  description: "Distributed Timetable Generator System"
+  
+services:
+  auth:
+    name: "Authentication Service"
+    port: 9990
+    health_check: "/health"
+    docs: "/docs"
+    
+  timetable:
+    name: "Timetable Service"
+    port: 9991
+    health_check: "/health"
+    docs: "/docs"
+    
+  analytics:
+    name: "Analytics Service"
+    port: 9992
+    health_check: "/health"
+    docs: "/docs"
+    
+  frontend:
+    name: "Frontend Service"
+    port: 3000
+    static_files: "/static"
+
+database:
+  type: "postgresql"
+  host: "${DB_HOST:localhost}"
+  port: "${DB_PORT:5432}"
+  name: "${DB_NAME:timetable}"
+  username: "${DB_USERNAME:postgres}"
+  password: "${DB_PASSWORD:password}"
+  pool_size: 10
+  max_overflow: 20
+
+security:
+  jwt:
+    secret_key: "${JWT_SECRET_KEY}"
+    algorithm: "HS256"
+    expiration_minutes: 30
+    
+  cors:
+    origins: "${CORS_ORIGINS}"
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+    headers: ["*"]
+    
+  rate_limiting:
+    requests_per_minute: 100
+    burst_size: 200
+
+logging:
+  level: "${LOG_LEVEL:INFO}"
+  format: "json"
+  file: "/app/logs/app.log"
+  max_size: "100MB"
+  backup_count: 5
+  enable_console: true
+  enable_file: true
+
+monitoring:
+  metrics:
+    enabled: true
+    port: 9090
+    path: "/metrics"
+    
+  health_checks:
+    enabled: true
+    interval: 30
+    timeout: 10
+    
+  tracing:
+    enabled: true
+    service_name: "timetable-generator"
+    jaeger_endpoint: "${JAEGER_ENDPOINT:http://localhost:14268/api/traces}"
+
+cache:
+  type: "redis"
+  host: "${REDIS_HOST:localhost}"
+  port: "${REDIS_PORT:6379}"
+  db: 0
+  ttl: 3600
+  max_connections: 10
+
+email:
+  smtp:
+    host: "${SMTP_HOST:localhost}"
+    port: "${SMTP_PORT:587}"
+    username: "${SMTP_USER}"
+    password: "${SMTP_PASSWORD}"
+    use_tls: true
+    
+  from: "${EMAIL_FROM:noreply@timetable-generator.com}"
+  reply_to: "${EMAIL_REPLY_TO:support@timetable-generator.com}"
+
+storage:
+  type: "s3"
+  bucket: "${S3_BUCKET:timetable-generator}"
+  region: "${AWS_REGION:us-east-1}"
+  access_key: "${AWS_ACCESS_KEY_ID}"
+  secret_key: "${AWS_SECRET_ACCESS_KEY}"
+
+performance:
+  workers: 4
+  worker_connections: 1000
+  keepalive_timeout: 65
+  max_request_size: 10485760  # 10MB
+  
+feature_flags:
+  enable_analytics: true
+  enable_notifications: true
+  enable_export: true
+  enable_import: true
+  enable_api_v2: false
